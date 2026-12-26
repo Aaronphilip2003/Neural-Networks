@@ -1,6 +1,6 @@
 # Neural Networks from Scratch
 
-A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training a multi-layer network in PyTorch.
+A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training a network that reads handwritten digits in PyTorch.
 
 The goal of this repository is **understanding**, not just working code. Each step adds one new idea on top of the last.
 
@@ -12,6 +12,7 @@ The goal of this repository is **understanding**, not just working code. Each st
 |---|---|---|
 | **1. Single sigmoid neuron** (NumPy) | Builds one neuron from scratch and trains it on logic gates (AND, OR, NOT) | Weights and bias, sigmoid activation, cost function, chain rule, gradient descent |
 | **2. XOR network** (PyTorch) | A 2 → 4 → 1 network that learns XOR | Hidden layers, backpropagation, `nn.Module`, optimizers, binary cross-entropy |
+| **3. MNIST digit classifier** (PyTorch) | A 784 → 16 → 16 → 10 network that recognises handwritten digits | Mini-batches, ReLU, softmax, cross-entropy, testing on unseen data |
 
 ---
 
@@ -202,13 +203,99 @@ flowchart TD
 
 ---
 
+## Part 3: Classifying handwritten digits (PyTorch)
+
+The network from 3Blue1Brown's series: it takes a 28×28 image of a handwritten digit and predicts which digit (0–9) it is.
+
+### Network architecture
+
+```mermaid
+graph LR
+    I["Image<br/>28 × 28"] -- "flatten" --> X["Input<br/>784 pixels"]
+    X -- "W₁, b₁" --> H1["Hidden 1<br/>16 neurons, ReLU"]
+    H1 -- "W₂, b₂" --> H2["Hidden 2<br/>16 neurons, ReLU"]
+    H2 -- "W₃, b₃" --> O["Output<br/>10 scores"]
+    O -- "argmax" --> P["Predicted digit"]
+```
+
+| Layer | Weights | Biases | Parameters |
+|---|---|---|---|
+| `nn.Linear(784, 16)` | 12,544 | 16 | 12,560 |
+| `nn.Linear(16, 16)` | 256 | 16 | 272 |
+| `nn.Linear(16, 10)` | 160 | 10 | 170 |
+| **Total** | | | **13,002** |
+
+The input layer has no parameters. Each input neuron just holds the brightness of one pixel, from 0 (black) to 1 (white).
+
+### From scores to loss
+
+The 10 output scores are turned into probabilities that add up to 1 (softmax). The loss looks only at the probability given to the correct digit:
+
+```
+loss = −ln(probability of the correct digit)
+```
+
+| Probability of correct digit | Loss | |
+|---|---|---|
+| 10% | 2.303 | pure guessing across 10 digits |
+| 50% | 0.693 | |
+| 100% | 0 | perfect |
+
+**Loss** is for one image. **Cost** is the average loss over a batch.
+
+### Mini-batches
+
+Part 2 trained on all four XOR inputs at once. MNIST has 60,000 training images, so each step uses a batch of 64 instead:
+
+```
+60,000 images ÷ 64 per batch = 938 batches = 938 weight updates per epoch
+```
+
+Each update runs the same steps as Part 2: forward pass, cost, `zero_grad()`, `backward()`, `step()`.
+
+### Results
+
+Cost during the first epoch:
+
+| Batch | 0 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Cost | 2.33 | 2.29 | 2.25 | 2.19 | 2.12 | 1.88 | 1.73 | 1.53 | 1.33 | 1.37 |
+
+Cost of the last batch in each of the next five epochs:
+
+| Epoch | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| Cost | 0.63 | 0.35 | 0.48 | 0.44 | 0.42 |
+
+The cost starts at guessing level and falls to about 0.4. It jumps around because each number comes from a single batch. Accuracy is measured separately, on 10,000 test images the network never trained on.
+
+### Drawing your own digits
+
+The notebook includes a 28×28 grid you can draw on, which shows the network's guess and its probability for each digit as you draw.
+
+### The limitation: position matters
+
+An 8 drawn off-centre and slightly too large was classified as a **3 with 100% confidence**. Two things to take from that:
+
+- **Each input neuron is tied to one fixed pixel.** MNIST digits are centred and fit in a 20×20 box, so the network hasn't learned to recognise a digit that is shifted or resized.
+- **High confidence doesn't mean correct.** The probabilities must add up to 100% across the 10 digits, and there is no "I don't know" option.
+
+### Design choices
+
+- **ReLU activation:** usually trains faster than the sigmoid used in the videos.
+- **No activation on the output layer:** `cross_entropy` applies softmax internally, so it needs the raw scores.
+- **Cross-entropy instead of squared error:** the standard choice for picking one class out of several.
+- **SGD, learning rate 0.01, batch size 64:** simple starting values, not tuned.
+
+---
+
 ## Getting started
 
 ```bash
-pip install numpy torch
+pip install numpy torch torchvision matplotlib
 ```
 
-Then run either script with `python`.
+Run Parts 1 and 2 with `python`. Part 3 is a notebook: run its cells from top to bottom. MNIST downloads automatically the first time.
 
 To train the single neuron on a different gate, change the targets `T`:
 
@@ -226,7 +313,9 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 - Set the learning rate very small (`0.01`) or very large (`50`) and watch the cost.
 - Shrink the XOR hidden layer to 2 neurons and try several seeds.
 - Remove the hidden layer entirely and confirm XOR fails.
-- Swap SGD for `torch.optim.Adam(model.parameters(), lr=0.05)`.
+- In Part 2, swap SGD for `torch.optim.Adam(model.parameters(), lr=0.05)`.
+- Draw the same digit in the centre of the grid, then off to one side, and compare the guesses.
+- Train the MNIST network for more epochs and see when the test accuracy stops improving.
 
 ---
 
@@ -240,7 +329,11 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 | **Cost / loss** | A measure of how wrong the predictions are; lower is better |
 | **Learning rate (η)** | Step size for each gradient descent update |
 | **Epoch** | One full pass over the training data |
+| **Mini-batch** | A small group of training examples used for one weight update |
 | **Backpropagation** | Applying the chain rule backwards through the network to get every gradient |
+| **Softmax** | Turns a list of scores into probabilities that add up to 1 |
+| **Cross-entropy** | Loss based on the probability given to the correct class |
+| **Test set** | Data kept out of training, used to check how well the network handles new examples |
 | **Linearly separable** | Classes that can be split by a single straight line (or hyperplane) |
 | **Hyperparameter** | A setting chosen by you, not learned (learning rate, layer sizes, epochs) |
 

@@ -209,6 +209,10 @@ The network from 3Blue1Brown's series: it takes a 28×28 image of a handwritten 
 
 ### Network architecture
 
+![Network with 784 inputs, two hidden layers of 16 neurons and 10 outputs](MNIST/Architecture.png)
+
+*Image: 3Blue1Brown*
+
 ```mermaid
 graph LR
     I["Image<br/>28 × 28"] -- "flatten" --> X["Input<br/>784 pixels"]
@@ -267,7 +271,9 @@ Cost of the last batch in each of the next five epochs:
 |---|---|---|---|---|---|
 | Cost | 0.63 | 0.35 | 0.48 | 0.44 | 0.42 |
 
-The cost starts at guessing level and falls to about 0.4. It jumps around because each number comes from a single batch. Accuracy is measured separately, on 10,000 test images the network never trained on.
+The cost starts at guessing level and falls to about 0.4. It jumps around because each number comes from a single batch.
+
+**Test accuracy: 91.1%**, measured on 10,000 images the network never trained on.
 
 ### Drawing your own digits
 
@@ -295,7 +301,7 @@ An 8 drawn off-centre and slightly too large was classified as a **3 with 100% c
 pip install numpy torch torchvision matplotlib
 ```
 
-Run Parts 1 and 2 with `python`. Part 3 is a notebook: run its cells from top to bottom. MNIST downloads automatically the first time.
+Each part is a notebook: run its cells from top to bottom. MNIST downloads automatically the first time.
 
 To train the single neuron on a different gate, change the targets `T`:
 

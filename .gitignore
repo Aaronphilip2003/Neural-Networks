@@ -3,3 +3,9 @@ Next_Word_Neural_Net/chats/
 
 # macOS folder files
 .DS_Store
+
+# Trained models (they can give away parts of private messages)
+*.pt
+
+# Python cache
+__pycache__/

@@ -1,6 +1,6 @@
 # Neural Networks from Scratch
 
-A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training a network that reads handwritten digits in PyTorch.
+A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training networks that read handwritten digits and predict the next word in PyTorch.
 
 The goal of this repository is **understanding**, not just working code. Each step adds one new idea on top of the last.
 
@@ -13,6 +13,7 @@ The goal of this repository is **understanding**, not just working code. Each st
 | **1. Single sigmoid neuron** (NumPy) | Builds one neuron from scratch and trains it on logic gates (AND, OR, NOT) | Weights and bias, sigmoid activation, cost function, chain rule, gradient descent |
 | **2. XOR network** (PyTorch) | A 2 → 4 → 1 network that learns XOR | Hidden layers, backpropagation, `nn.Module`, optimizers, binary cross-entropy |
 | **3. MNIST digit classifier** (PyTorch) | A 784 → 16 → 16 → 10 network that recognises handwritten digits | Mini-batches, ReLU, softmax, cross-entropy, testing on unseen data |
+| **4. Next-word predictor** (PyTorch) | Reads 3 words of Shakespeare and predicts the 4th | Vocabulary, embeddings, Adam, language modelling |
 
 ---
 
@@ -295,13 +296,101 @@ An 8 drawn off-centre and slightly too large was classified as a **3 with 100% c
 
 ---
 
+## Part 4: Predicting the next word (PyTorch)
+
+A small language model: it takes 3 words and predicts the 4th. It learns from Tiny Shakespeare, about 1.1 million characters of Shakespeare's plays.
+
+It is a classifier like Part 3, with words in place of digits:
+
+| | Part 3: MNIST | Part 4: Next word |
+|---|---|---|
+| **Input** | 784 pixels | the previous 3 words |
+| **Output** | 10 scores, one per digit | 5,000 scores, one per word |
+| **Label** | the digit, labelled by a person | the word that actually came next |
+| **Loss** | cross-entropy | cross-entropy |
+
+### Network architecture
+
+![Three words pass through an embedding layer, are joined into 96 numbers, then go through a hidden layer of 128 neurons to 5,000 output scores](Next_Word_Neural_Net/image.png)
+
+| Layer | Weights | Biases | Parameters |
+|---|---|---|---|
+| `nn.Embedding(5000, 32)` | 160,000 | none | 160,000 |
+| `nn.Linear(96, 128)` | 12,288 | 128 | 12,416 |
+| `nn.Linear(128, 5000)` | 640,000 | 5,000 | 645,000 |
+| **Total** | | | **817,416** |
+
+### From text to numbers
+
+```mermaid
+flowchart LR
+    A["Raw text"] --> B["Split into words<br/>250,371 words and<br/>punctuation marks"]
+    B --> C["Build vocabulary<br/>4,999 most common<br/>+ unk"]
+    C --> D["Swap each word<br/>for its number"]
+    D --> E["Slide along the text<br/>3 words in, 1 word out"]
+```
+
+The corpus has 12,637 different words. Those outside the 4,999 most common are replaced by `<unk>` (unknown), which is about 4% of the text.
+
+The labels come free, because the text itself says which word came next:
+
+```
+[first, citizen, :]      →  before
+[citizen, :, before]     →  we
+[:, before, we]          →  proceed
+```
+
+This gives 250,368 examples. The first 90% are used for training and the last 10% are held out for testing.
+
+### The new idea: embeddings
+
+A word's number is only its position in the vocabulary, so it says nothing about meaning. The embedding layer is a table that gives each word its own row of 32 numbers. The rows start out random and are learned by backpropagation, like any other weights.
+
+### Results
+
+Average training cost per epoch:
+
+| Epoch | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Cost | 5.54 | 4.95 | 4.69 | 4.48 | 4.31 |
+
+Guessing across 5,000 words would cost −ln(1/5000) ≈ 8.52. A cost of 4.31 means the network typically gives the correct word a probability of about 1.3%, roughly 67 times better than guessing.
+
+The cost can't get close to 0 here, because several different words can reasonably follow the same 3 words.
+
+Top 5 predictions after `First, you`:
+
+| Word | Probability |
+|---|---|
+| know | 6.9% |
+| have | 6.2% |
+| must | 5.8% |
+| are | 3.8% |
+| , | 3.6% |
+
+The phrase "First, you know" appears in the training text, so this shows what the network has learned rather than how it handles new text.
+
+### The limitation: a short memory
+
+The network only ever sees the last 3 words. Anything earlier in the sentence is invisible to it, so it can't keep track of a subject or a topic. GPT models also predict the next word, but use a design called a transformer, which can look back over far more text.
+
+### Design choices
+
+- **3 words of context, 32 numbers per word, 128 hidden neurons:** simple starting values, not tuned.
+- **5,000-word vocabulary:** rarer words appear at most 3 times, too few to learn much from.
+- **Punctuation counts as words:** this lets the network learn where sentences pause and end.
+- **Adam instead of SGD:** it adapts the step size for each weight, which helps because rare words get far fewer updates than common ones.
+- **Average cost per epoch:** steadier than the last-batch cost reported in Part 3.
+
+---
+
 ## Getting started
 
 ```bash
 pip install numpy torch torchvision matplotlib
 ```
 
-Each part is a notebook: run its cells from top to bottom. MNIST downloads automatically the first time.
+Each part is a notebook: run its cells from top to bottom. MNIST and the Shakespeare text download automatically.
 
 To train the single neuron on a different gate, change the targets `T`:
 
@@ -322,6 +411,8 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 - In Part 2, swap SGD for `torch.optim.Adam(model.parameters(), lr=0.05)`.
 - Draw the same digit in the centre of the grid, then off to one side, and compare the guesses.
 - Train the MNIST network for more epochs and see when the test accuracy stops improving.
+- Give the next-word network 5 words of context instead of 3 and compare the cost.
+- Train the next-word network on a different text and see how its predictions change.
 
 ---
 
@@ -340,6 +431,9 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 | **Softmax** | Turns a list of scores into probabilities that add up to 1 |
 | **Cross-entropy** | Loss based on the probability given to the correct class |
 | **Test set** | Data kept out of training, used to check how well the network handles new examples |
+| **Corpus** | The body of text a language model learns from |
+| **Vocabulary** | The fixed list of words a model knows |
+| **Embedding** | A learned list of numbers that represents a word |
 | **Linearly separable** | Classes that can be split by a single straight line (or hyperplane) |
 | **Hyperparameter** | A setting chosen by you, not learned (learning rate, layer sizes, epochs) |
 
@@ -350,3 +444,4 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 - Michael Nielsen, *[Neural Networks and Deep Learning](http://neuralnetworksanddeeplearning.com/)*
 - 3Blue1Brown, *[Neural Networks](https://www.3blue1brown.com/topics/neural-networks)* video series
 - Andrej Karpathy, *[The spelled-out intro to neural networks and backpropagation: building micrograd](https://www.youtube.com/watch?v=VMj-3S1tku0)*
+- Andrej Karpathy, [Tiny Shakespeare](https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt) dataset

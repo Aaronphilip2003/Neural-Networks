@@ -1,6 +1,6 @@
 # Neural Networks from Scratch
 
-A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training networks that read handwritten digits and predict the next word in PyTorch.
+A hands-on learning journey through neural networks: from building a single neuron by hand in NumPy to training networks that read handwritten digits, predict the next word and reply to messages in PyTorch.
 
 The goal of this repository is **understanding**, not just working code. Each step adds one new idea on top of the last.
 
@@ -14,6 +14,7 @@ The goal of this repository is **understanding**, not just working code. Each st
 | **2. XOR network** (PyTorch) | A 2 → 4 → 1 network that learns XOR | Hidden layers, backpropagation, `nn.Module`, optimizers, binary cross-entropy |
 | **3. MNIST digit classifier** (PyTorch) | A 784 → 16 → 16 → 10 network that recognises handwritten digits | Mini-batches, ReLU, softmax, cross-entropy, testing on unseen data |
 | **4. Next-word predictor** (PyTorch) | Reads 3 words of Shakespeare and predicts the 4th | Vocabulary, embeddings, Adam, language modelling |
+| **5. Son of Aaron** (PyTorch) | A chatbot trained on my own WhatsApp messages | Text generation, special tokens, saving and loading a model, overfitting |
 
 ---
 
@@ -384,13 +385,106 @@ The network only ever sees the last 3 words. Anything earlier in the sentence is
 
 ---
 
+## Part 5: Son of Aaron, a chatbot from my own messages (PyTorch)
+
+The next-word network from Part 4, scaled up and trained on my WhatsApp chats so that it replies like me. The name is a play on Son of Anton from *Silicon Valley*.
+
+The chats and the trained model are private, so neither is in this repository.
+
+### How it works
+
+| File in `Next_Word_Neural_Net/son_of_aaron` | Job |
+|---|---|
+| `preprocess.py` | Cleans WhatsApp exports: removes timestamps, sender names, media and call notices |
+| `data.py` | Turns the clean chats into numbered training examples |
+| `model.py` | Defines the network |
+| `train.py` | Trains it and saves the version with the lowest test cost |
+| `chat.py` | Loads the saved model and replies to typed messages |
+
+```mermaid
+flowchart LR
+    A["WhatsApp<br/>exports"] --> B["preprocess.py"]
+    B --> C["data.py"]
+    C --> D["train.py"]
+    M["model.py"] --> D
+    D --> E["model.pt"]
+    E --> F["chat.py"]
+```
+
+### What changed from Part 4
+
+| | Part 4 | Part 5 |
+|---|---|---|
+| **Input** | 3 words | 50 words |
+| **Joined embeddings** | 96 numbers | 1,600 numbers |
+| **Hidden layer** | 128 neurons | 128 neurons |
+| **Parameters** | 817,416 | 1,009,928 |
+| **Output** | one word | a whole reply |
+| **Labels** | every word | only the words I wrote |
+
+### Variable-length messages
+
+The network itself still takes exactly 50 words in and predicts one word. Special words make it work for messages of any length:
+
+| Special word | Purpose |
+|---|---|
+| `<blank>` | Fills the empty slots when the chat is shorter than 50 words |
+| `<them>`, `<me>` | Mark who is talking |
+| `<end>` | Marks the end of a reply |
+
+To reply, the network predicts a word, adds it to the input and repeats until it predicts `<end>`:
+
+```
+<them> you coming tonight ? <me>              →  yeah
+<them> you coming tonight ? <me> yeah         →  be
+<them> you coming tonight ? <me> yeah be      →  there
+<them> you coming tonight ? <me> yeah be there  →  <end>
+```
+
+Each word is picked at random according to its probability, so the same message can get different replies.
+
+### Results
+
+Trained on three chats, with 113,386 training examples. The last 10% of each chat is held out for testing.
+
+| Epoch | Train cost | Test cost |
+|---|---|---|
+| 1 | 6.00 | **5.67** |
+| 2 | 5.37 | 5.68 |
+| 3 | 4.93 | 5.87 |
+| 4 | 4.49 | 6.25 |
+| 5 | 4.07 | 6.73 |
+
+For comparison, guessing evenly across 5,000 words costs 8.52, and guessing from how often I use each word costs 5.85. At 5.67, the network is only slightly better than that. Its replies use my vocabulary but mostly don't make sense.
+
+### Why the replies are bad
+
+- **Overfitting:** the train cost keeps falling while the test cost rises. After the first epoch, the network is memorising messages instead of learning patterns that work on new ones.
+- **Every position is learned separately:** the hidden layer has different weights for each of the 50 slots, so the same word one slot over looks unrelated. This is the off-centre digit problem from Part 3 again.
+- **Too little data:** it has to learn language from zero, from three chats.
+- **Mistakes build up:** each predicted word becomes part of the next input, so one odd word throws off the rest of the reply.
+
+### Next step
+
+Fine-tune a small model that already knows language on the same chats, and compare the two.
+
+---
+
 ## Getting started
 
 ```bash
 pip install numpy torch torchvision matplotlib
 ```
 
-Each part is a notebook: run its cells from top to bottom. MNIST and the Shakespeare text download automatically.
+Parts 1 to 4 are notebooks: run their cells from top to bottom. MNIST and the Shakespeare text download automatically.
+
+Part 5 is a set of scripts and needs your own chats. Export them from WhatsApp without media, put the `.txt` files in `Next_Word_Neural_Net/chats`, and set `ME` in `preprocess.py` to your name as it appears in them. Then, from `Next_Word_Neural_Net/son_of_aaron`:
+
+```bash
+python preprocess.py
+python train.py
+python chat.py
+```
 
 To train the single neuron on a different gate, change the targets `T`:
 
@@ -413,6 +507,7 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 - Train the MNIST network for more epochs and see when the test accuracy stops improving.
 - Give the next-word network 5 words of context instead of 3 and compare the cost.
 - Train the next-word network on a different text and see how its predictions change.
+- Change `TEMPERATURE` in `chat.py` and see how the replies change.
 
 ---
 
@@ -434,6 +529,8 @@ T = np.array([0, 1, 1, 0])   # XOR (fails for a single neuron)
 | **Corpus** | The body of text a language model learns from |
 | **Vocabulary** | The fixed list of words a model knows |
 | **Embedding** | A learned list of numbers that represents a word |
+| **Overfitting** | Memorising the training data instead of learning patterns that work on new data |
+| **Temperature** | Controls how random the chosen words are; lower is safer, higher is more varied |
 | **Linearly separable** | Classes that can be split by a single straight line (or hyperplane) |
 | **Hyperparameter** | A setting chosen by you, not learned (learning rate, layer sizes, epochs) |
 
